@@ -441,47 +441,58 @@ class ScanBar(ctx: Context) : View(ctx) {
     }
 }
 
-/** Slowly animated backdrop: gradient, faint grid and drifting light glows. */
+/**
+ * Backdrop (gradient, faint grid, two soft light glows). Rendered ONCE into a bitmap when the
+ * size is known; every frame afterwards is a single cheap bitmap draw, so screens never lag.
+ */
 class HoloBackground(ctx: Context) : View(ctx) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var cache: android.graphics.Bitmap? = null
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val t = now()
-        p.shader = LinearGradient(0f, 0f, w, h,
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        cache?.recycle()
+        cache = null
+        if (w <= 0 || h <= 0) return
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val wf = w.toFloat()
+        val hf = h.toFloat()
+        p.shader = LinearGradient(0f, 0f, wf, hf,
             if (Palette.dark) intArrayOf(Color.rgb(6, 9, 24), Color.rgb(9, 14, 42), Color.rgb(17, 10, 44))
             else intArrayOf(Color.rgb(246, 248, 253), Color.rgb(238, 243, 255), Color.rgb(245, 240, 255)),
             null, Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, w, h, p)
+        c.drawRect(0f, 0f, wf, hf, p)
         p.shader = null
-        // grid
         val step = context.dpf(34f)
         p.strokeWidth = 1f
         p.color = Palette.alpha(Palette.ACCENT, if (Palette.dark) 14 else 12)
-        val off = (t * 8f) % step
         var x = 0f
-        while (x < w) {
-            canvas.drawLine(x, 0f, x, h, p)
+        while (x < wf) {
+            c.drawLine(x, 0f, x, hf, p)
             x += step
         }
-        var y = off
-        while (y < h) {
-            canvas.drawLine(0f, y, w, y, p)
+        var y = 0f
+        while (y < hf) {
+            c.drawLine(0f, y, wf, y, p)
             y += step
         }
-        // drifting glows
-        val gx1 = w * (0.2f + 0.15f * sin(t * 0.25f))
-        val gy1 = h * (0.25f + 0.1f * cos(t * 0.2f))
-        p.shader = RadialGradient(gx1, gy1, w * 0.7f, Palette.alpha(Palette.ACCENT, if (Palette.dark) 55 else 30), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, w, h, p)
-        val gx2 = w * (0.85f + 0.1f * cos(t * 0.18f))
-        val gy2 = h * (0.8f + 0.08f * sin(t * 0.22f))
-        p.shader = RadialGradient(gx2, gy2, w * 0.75f, Palette.alpha(Palette.PURPLE, if (Palette.dark) 60 else 28), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, w, h, p)
-        p.shader = null
-        if (!Perf.lite) postInvalidateDelayed(50)
+        p.shader = RadialGradient(wf * 0.2f, hf * 0.25f, wf * 0.7f, Palette.alpha(Palette.ACCENT, if (Palette.dark) 55 else 30), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, wf, hf, p)
+        p.shader = RadialGradient(wf * 0.85f, hf * 0.8f, wf * 0.75f, Palette.alpha(Palette.PURPLE, if (Palette.dark) 60 else 28), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, wf, hf, p)
+        cache = bmp
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        cache?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        cache?.recycle()
+        cache = null
     }
 }
 

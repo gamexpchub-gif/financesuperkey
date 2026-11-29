@@ -30,7 +30,6 @@ import com.gamex.devicetester.ui.Palette
 import com.gamex.devicetester.ui.HoloBackground
 import com.gamex.devicetester.ui.PhoneArtView
 import com.gamex.devicetester.ui.PulseLogo
-import com.gamex.devicetester.ui.TiltParallax
 import com.gamex.devicetester.ui.press3D
 import com.gamex.devicetester.ui.ThemeManager
 import com.gamex.devicetester.ui.ThemedActivity
@@ -62,7 +61,6 @@ class MainActivity : ThemedActivity() {
     private lateinit var pages: FrameLayout
     private val navItems = mutableListOf<Pair<TextView, TextView>>()
     private var tab = 0
-    private lateinit var tilt: TiltParallax
 
     private val singleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { showTab(tab) }
 
@@ -70,7 +68,6 @@ class MainActivity : ThemedActivity() {
         super.onCreate(savedInstanceState)
         items = TestRegistry.build(this)
         tab = savedInstanceState?.getInt("tab", 0) ?: 0
-        tilt = TiltParallax(this)
 
         val stack = FrameLayout(this)
         stack.addView(HoloBackground(this), FrameLayout.LayoutParams(MATCH, MATCH))
@@ -87,15 +84,17 @@ class MainActivity : ThemedActivity() {
         outState.putInt("tab", tab)
     }
 
+    private var lastSignature = ""
+
     override fun onResume() {
         super.onResume()
-        showTab(tab)
-        tilt.start()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        tilt.stop()
+        // Rebuild only when something changed (results, last quick scan) — avoids a hitch on return.
+        val sig = items.joinToString("") { ResultStore.status(this, it.id).ordinal.toString() } +
+            getSharedPreferences("settings", Context.MODE_PRIVATE).getLong("quick_time", 0L)
+        if (sig != lastSignature || pages.childCount == 0) {
+            lastSignature = sig
+            showTab(tab)
+        }
     }
 
     // ------------------------------------------------------------ navigation
@@ -139,7 +138,6 @@ class MainActivity : ThemedActivity() {
             ic.background = if (on) roundedBg(Palette.alpha(Palette.ACCENT, if (Palette.dark) 50 else 30), dpf(14f)) else null
         }
         pages.removeAllViews()
-        tilt.clear()
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -178,10 +176,8 @@ class MainActivity : ThemedActivity() {
 
         val hero = heroCard()
         col.addView(hero, lpMatchWrap(bottom = dp(16)))
-        tilt.add(hero, 0.8f)
         val start = startButton()
         col.addView(start, lpMatchWrap(bottom = dp(10)))
-        tilt.add(start, 0.6f)
         start.press3D()
         val quick = quickScanButton()
         col.addView(quick, lpMatchWrap(bottom = dp(22)))
@@ -392,7 +388,6 @@ class MainActivity : ThemedActivity() {
                 GradientDrawable_TL_BR,
                 Palette.alpha(tint, if (Palette.dark) 90 else 70),
             )
-            elevation = if (Palette.dark) 0f else dpf(2f)
             isClickable = true
             setOnClickListener {
                 when {
@@ -424,7 +419,6 @@ class MainActivity : ThemedActivity() {
         }
         frame.addView(c, FrameLayout.LayoutParams(MATCH, WRAP))
         frame.press3D()
-        tilt.add(frame, if (compact) 0.5f else 0.7f)
         if (status != TestStatus.UNTESTED) {
             val dot = label(if (status == TestStatus.PASS) "✓" else if (status == TestStatus.FAIL) "✕" else "–", 10f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
