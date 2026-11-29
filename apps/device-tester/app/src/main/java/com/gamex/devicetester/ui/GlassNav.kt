@@ -140,18 +140,18 @@ class GlassNav(
             intArrayOf(Color.argb(if (Palette.dark) 60 else 110, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(RectF(lr.left + dp(2), lr.top + dp(1), lr.right - dp(2), lr.centerY()), lrr, lrr, fill)
         line.shader = null
-        line.strokeWidth = dpf(1f)
+        line.strokeWidth = context.dpf(1f)
         line.color = Color.argb(if (Palette.dark) 90 else 160, 255, 255, 255)
         canvas.drawRoundRect(lr, lrr, lrr, line)
         canvas.restore()
 
         // Glass rim: bright top edge fading down
         fill.shader = null
-        line.strokeWidth = dpf(1.2f)
+        line.strokeWidth = context.dpf(1.2f)
         line.shader = LinearGradient(0f, 0f, 0f, h,
             intArrayOf(Color.argb(if (Palette.dark) 140 else 230, 255, 255, 255), Color.argb(if (Palette.dark) 30 else 80, 255, 255, 255)),
             null, Shader.TileMode.CLAMP)
-        rect.inset(dpf(0.6f), dpf(0.6f))
+        rect.inset(context.dpf(0.6f), context.dpf(0.6f))
         canvas.drawRoundRect(rect, r, r, line)
         line.shader = null
         super.onDraw(canvas)
