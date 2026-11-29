@@ -137,7 +137,7 @@ class HoloView(ctx: Context, private val mode: Int) : View(ctx) {
             BATTERY -> batteryArt(canvas, t)
             PULSE -> pulse(canvas, t)
         }
-        if (mode != NONE) postInvalidateOnAnimation()
+        if (mode != NONE) Perf.nextFrame(this)
     }
 
     private fun equalizer(c: Canvas, t: Float) {
@@ -435,7 +435,7 @@ class ScanBar(ctx: Context) : View(ctx) {
                     intArrayOf(Color.TRANSPARENT, Palette.CYAN, Palette.PURPLE, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
                 rect.set(max(0f, x - segW / 2), 0f, min(w, x + segW / 2), h)
                 canvas.drawRoundRect(rect, r, r, p)
-                postInvalidateOnAnimation()
+                Perf.nextFrame(this)
             }
         }
     }
@@ -481,7 +481,7 @@ class HoloBackground(ctx: Context) : View(ctx) {
         p.shader = RadialGradient(gx2, gy2, w * 0.75f, Palette.alpha(Palette.PURPLE, if (Palette.dark) 60 else 28), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, p)
         p.shader = null
-        postInvalidateDelayed(40)
+        if (!Perf.lite) postInvalidateDelayed(50)
     }
 }
 
@@ -682,6 +682,6 @@ class Cube3DView(ctx: Context) : View(ctx) {
             p.color = Palette.alpha(Color.WHITE, 220)
             canvas.drawCircle(px[i], py[i], context.dpf(3f), p)
         }
-        postInvalidateOnAnimation()
+        Perf.nextFrame(this)
     }
 }

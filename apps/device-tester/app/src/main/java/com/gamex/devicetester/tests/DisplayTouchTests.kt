@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import com.gamex.devicetester.core.BaseTestActivity
 import com.gamex.devicetester.core.PerfTier
+import com.gamex.devicetester.ui.useHighestRefreshRate
 import com.gamex.devicetester.core.TestStatus
 import com.gamex.devicetester.ui.MATCH
 import com.gamex.devicetester.ui.Palette
@@ -107,20 +108,6 @@ class TouchTestActivity : BaseTestActivity() {
             autoPass(note)
         })
         content.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
-    }
-
-    /** Switches the display to its highest refresh rate (e.g. 120 Hz) at the current resolution. */
-    private fun useHighestRefreshRate(): Int {
-        @Suppress("DEPRECATION")
-        val d = windowManager.defaultDisplay
-        val cur = d.mode
-        val best = d.supportedModes
-            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
-            .maxByOrNull { it.refreshRate } ?: cur
-        val attrs = window.attributes
-        attrs.preferredDisplayModeId = best.modeId
-        window.attributes = attrs
-        return best.refreshRate.toInt()
     }
 }
 

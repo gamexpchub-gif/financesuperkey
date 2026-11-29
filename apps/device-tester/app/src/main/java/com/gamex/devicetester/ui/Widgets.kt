@@ -168,6 +168,7 @@ class PhoneArtView(ctx: Context) : View(ctx) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         cameraDistance = context.dpf(6000f)
+        if (Perf.lite) return
         spin = android.animation.ObjectAnimator.ofFloat(this, "rotationY", -28f, 28f).apply {
             duration = 3200
             repeatMode = ValueAnimator.REVERSE
@@ -243,6 +244,7 @@ class TiltParallax(ctx: Context) : android.hardware.SensorEventListener {
     fun clear() = views.clear()
 
     fun start() {
+        if (Perf.lite) return
         sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)?.let {
             sm.registerListener(this, it, android.hardware.SensorManager.SENSOR_DELAY_GAME)
         }

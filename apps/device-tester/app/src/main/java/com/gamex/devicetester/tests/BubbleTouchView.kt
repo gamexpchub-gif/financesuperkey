@@ -37,8 +37,11 @@ class BubbleTouchView(
     private val density = ctx.resources.displayMetrics.density
     private val base = Color.rgb(59, 130, 246) // single bubble colour
     private var rows = 0
-    private var cell = 0f
+    private var cellW = 0f
+    private var cellH = 0f
     private var cells = BooleanArray(0)
+    private var blocked = BooleanArray(0)
+    private var active = 0
     private var count = 0
     private var completed = false
     private var field: Bitmap? = null
@@ -56,9 +59,13 @@ class BubbleTouchView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w == 0 || h == 0) return
-        cell = w.toFloat() / cols
-        rows = ceil(h / cell).toInt()
+        // Whole rows only: cells stretch slightly so the last row ends exactly at the screen edge.
+        cellW = w.toFloat() / cols
+        rows = max(1, (h / cellW).toInt())
+        cellH = h.toFloat() / rows
         cells = BooleanArray(rows * cols)
+        blocked = computeBlocked(w, h)
+        active = blocked.count { !it }
         count = 0
         completed = false
         bgPaint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(),
@@ -69,22 +76,28 @@ class BubbleTouchView(
         val fc = Canvas(f)
         fc.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
         val b = bubble!!
-        for (r in 0 until rows) for (c in 0 until cols) fc.drawBitmap(b, c * cell, r * cell, null)
+        for (r in 0 until rows) for (c in 0 until cols) {
+            if (!blocked[r * cols + c]) fc.drawBitmap(b, c * cellW, r * cellH, null)
+        }
         field = f
         fieldCanvas = fc
-        onProgress(0, cells.size)
+        onProgress(0, active)
     }
 
     /** One glossy sphere sprite (shadow, body gradient, rim, highlight) that fits inside a cell. */
     private fun buildSprites() {
         bubble?.recycle()
         popped?.recycle()
-        val size = max(4, ceil(cell).toInt())
-        val c = size / 2f
-        val r = cell * 0.40f
+        val bw = max(4, ceil(cellW).toInt())
+        val bh = max(4, ceil(cellH).toInt())
+        val cx0 = bw / 2f
+        val cy0 = bh / 2f
+        val r = min(cellW, cellH) * 0.40f
 
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
+        val c = 0f
+        cv.translate(cx0, cy0)
         val sp = Paint(Paint.ANTI_ALIAS_FLAG)
         sp.shader = RadialGradient(c + r * 0.08f, c + r * 0.14f, r * 1.12f, Color.argb(110, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         cv.drawCircle(c + r * 0.08f, c + r * 0.14f, r * 1.12f, sp)
@@ -105,14 +118,70 @@ class BubbleTouchView(
         cv.drawCircle(c - r * 0.42f, c - r * 0.5f, r * 0.09f, sp)
         bubble = bmp
 
-        val pb = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val pb = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         val pc = Canvas(pb)
+        pc.translate(cx0, cy0)
         val pp = Paint(Paint.ANTI_ALIAS_FLAG)
         pp.style = Paint.Style.STROKE
         pp.strokeWidth = r * 0.08f
         pp.color = Color.argb(150, 74, 222, 128)
         pc.drawCircle(c, c, r * 0.3f, pp)
         popped = pb
+    }
+
+    /**
+     * Cells hidden by the screen's rounded corners or the camera cut-out (punch-hole / notch).
+     * They are not drawn and not required, so every visible bubble can actually be reached.
+     */
+    private fun computeBlocked(w: Int, h: Int): BooleanArray {
+        val out = BooleanArray(rows * cols)
+        val ins = rootWindowInsets
+        // corner centre x, centre y, radius
+        val corners = ArrayList<FloatArray>()
+        if (Build.VERSION.SDK_INT >= 31 && ins != null) {
+            for (pos in intArrayOf(
+                android.view.RoundedCorner.POSITION_TOP_LEFT, android.view.RoundedCorner.POSITION_TOP_RIGHT,
+                android.view.RoundedCorner.POSITION_BOTTOM_RIGHT, android.view.RoundedCorner.POSITION_BOTTOM_LEFT,
+            )) {
+                ins.getRoundedCorner(pos)?.let {
+                    if (it.radius > 0) corners += floatArrayOf(it.center.x.toFloat(), it.center.y.toFloat(), it.radius.toFloat())
+                }
+            }
+        }
+        if (corners.isEmpty()) {
+            // Older Android does not report corner shape: assume a typical rounded display.
+            val rr = w * 0.07f
+            corners += floatArrayOf(rr, rr, rr)
+            corners += floatArrayOf(w - rr, rr, rr)
+            corners += floatArrayOf(w - rr, h - rr, rr)
+            corners += floatArrayOf(rr, h - rr, rr)
+        }
+        val cutouts = ArrayList<RectF>()
+        if (Build.VERSION.SDK_INT >= 28) {
+            ins?.displayCutout?.boundingRects?.forEach { rc ->
+                cutouts += RectF(rc).apply { inset(-4f * density, -4f * density) }
+            }
+        }
+        val br = min(cellW, cellH) * 0.40f
+        for (r in 0 until rows) for (c in 0 until cols) {
+            val x = (c + 0.5f) * cellW
+            val y = (r + 0.5f) * cellH
+            var hide = false
+            for (k in corners) {
+                val outX = if (k[0] < w / 2f) x < k[0] else x > k[0]
+                val outY = if (k[1] < h / 2f) y < k[1] else y > k[1]
+                if (outX && outY) {
+                    val d = kotlin.math.hypot(x - k[0], y - k[1])
+                    if (d + br * 0.55f > k[2]) hide = true
+                }
+            }
+            if (!hide) {
+                val cellRect = RectF(c * cellW + br * 0.3f, r * cellH + br * 0.3f, (c + 1) * cellW - br * 0.3f, (r + 1) * cellH - br * 0.3f)
+                if (cutouts.any { RectF.intersects(it, cellRect) }) hide = true
+            }
+            out[r * cols + c] = hide
+        }
+        return out
     }
 
     private fun lighten(c: Int, f: Float) = Color.rgb(
@@ -133,7 +202,7 @@ class BubbleTouchView(
     }
 
     private fun drawHud(canvas: Canvas) {
-        val total = cells.size
+        val total = active
         val pct = if (total == 0) 0 else count * 100 / total
         val w = width.toFloat()
         val top = 34f * density
@@ -179,20 +248,20 @@ class BubbleTouchView(
 
     private fun mark(x: Float, y: Float): Boolean {
         if (cells.isEmpty() || completed) return false
-        val r = (y / cell).toInt().coerceIn(0, rows - 1)
-        val c = (x / cell).toInt().coerceIn(0, cols - 1)
+        val r = (y / cellH).toInt().coerceIn(0, rows - 1)
+        val c = (x / cellW).toInt().coerceIn(0, cols - 1)
         val idx = r * cols + c
-        if (cells[idx]) return false
+        if (cells[idx] || blocked[idx]) return false
         cells[idx] = true
         count++
         // Repaint only this cell in the cached field.
         val fc = fieldCanvas
         if (fc != null) {
-            val l = c * cell
-            val t = r * cell
+            val l = c * cellW
+            val t = r * cellH
             fc.save()
-            fc.clipRect(l, t, l + cell, t + cell)
-            fc.drawRect(l, t, l + cell, t + cell, bgPaint)
+            fc.clipRect(l, t, l + cellW, t + cellH)
+            fc.drawRect(l, t, l + cellW, t + cellH, bgPaint)
             fc.restore()
             popped?.let { fc.drawBitmap(it, l, t, null) }
         }
@@ -201,8 +270,8 @@ class BubbleTouchView(
             lastHaptic = ms
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
-        onProgress(count, cells.size)
-        if (count == cells.size) {
+        onProgress(count, active)
+        if (count >= active) {
             completed = true
             onComplete()
         }

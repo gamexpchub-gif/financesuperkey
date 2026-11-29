@@ -7,5 +7,6 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ThemeManager.apply(ThemeManager.mode(this))
+        com.gamex.devicetester.ui.Perf.init(this)
     }
 }

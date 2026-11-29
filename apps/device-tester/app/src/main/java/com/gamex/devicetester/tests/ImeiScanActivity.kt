@@ -205,7 +205,7 @@ class ImeiScanActivity : ThemedActivity() {
             p.style = Paint.Style.FILL
             p.shader = LinearGradient(l, 0f, l + fw, 0f, intArrayOf(Color.TRANSPARENT, Color.rgb(239, 68, 68), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
             canvas.drawRect(l, y - context.dpf(1.5f), l + fw, y + context.dpf(1.5f), p)
-            postInvalidateOnAnimation()
+            com.gamex.devicetester.ui.Perf.nextFrame(this)
         }
     }
 }
