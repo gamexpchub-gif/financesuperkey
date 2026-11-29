@@ -27,6 +27,7 @@ import com.gamex.devicetester.core.TestRegistry
 import com.gamex.devicetester.core.TestStatus
 import com.gamex.devicetester.ui.MATCH
 import com.gamex.devicetester.ui.Palette
+import com.gamex.devicetester.ui.GlassNav
 import com.gamex.devicetester.ui.HoloBackground
 import com.gamex.devicetester.ui.PhoneArtView
 import com.gamex.devicetester.ui.PulseLogo
@@ -59,7 +60,7 @@ class MainActivity : ThemedActivity() {
 
     private lateinit var items: List<TestItem>
     private lateinit var pages: FrameLayout
-    private val navItems = mutableListOf<Pair<TextView, TextView>>()
+    private lateinit var nav: GlassNav
     private var tab = 0
 
     private val singleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { showTab(tab) }
@@ -71,11 +72,23 @@ class MainActivity : ThemedActivity() {
 
         val stack = FrameLayout(this)
         stack.addView(HoloBackground(this), FrameLayout.LayoutParams(MATCH, MATCH))
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        stack.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
         pages = FrameLayout(this)
-        root.addView(pages, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        root.addView(buildNav(), lpMatchWrap())
+        stack.addView(pages, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Floating liquid-glass nav over the content
+        nav = GlassNav(this, listOf(
+            R.drawable.ic_nav_home to "Home",
+            R.drawable.ic_nav_history to "History",
+            R.drawable.ic_nav_reports to "Reports",
+            R.drawable.ic_nav_more to "More",
+        )) { i ->
+            if (i == 2) startActivity(Intent(this, ReportActivity::class.java)) else showTab(i)
+        }
+        stack.addView(nav, FrameLayout.LayoutParams(MATCH, dp(66), Gravity.BOTTOM).apply {
+            leftMargin = dp(16)
+            rightMargin = dp(16)
+            bottomMargin = dp(14)
+        })
+        nav.select(tab, animate = false)
         setContentView(stack)
     }
 
@@ -99,49 +112,14 @@ class MainActivity : ThemedActivity() {
 
     // ------------------------------------------------------------ navigation
 
-    private fun buildNav(): LinearLayout {
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(8), dp(8), dp(8), dp(10))
-            background = roundedBg(Palette.CARD, dpf(0f), Palette.STROKE, dp(1))
-            elevation = dpf(8f)
-        }
-        val defs = listOf("🏠" to "Home", "🕘" to "History", "📊" to "Reports", "⋯" to "More")
-        defs.forEachIndexed { i, (icon, name) ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(0, dp(4), 0, dp(4))
-                isClickable = true
-                setOnClickListener {
-                    if (i == 2) startActivity(Intent(this@MainActivity, ReportActivity::class.java)) else showTab(i)
-                }
-            }
-            val ic = label(icon, 20f, Palette.MUTED).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(14), dp(4), dp(14), dp(4))
-            }
-            val tx = label(name, 12f, Palette.MUTED, true).apply { gravity = Gravity.CENTER }
-            item.addView(ic, LinearLayout.LayoutParams(WRAP, WRAP))
-            item.addView(tx, LinearLayout.LayoutParams(WRAP, WRAP))
-            nav.addView(item, LinearLayout.LayoutParams(0, WRAP, 1f))
-            navItems += ic to tx
-        }
-        return nav
-    }
-
     private fun showTab(t: Int) {
         tab = t
-        navItems.forEachIndexed { i, (ic, tx) ->
-            val on = i == t
-            tx.setTextColor(if (on) Palette.ACCENT else Palette.MUTED)
-            ic.background = if (on) roundedBg(Palette.alpha(Palette.ACCENT, if (Palette.dark) 50 else 30), dpf(14f)) else null
-        }
+        nav.select(t)
         pages.removeAllViews()
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(24))
+            setPadding(dp(16), dp(14), dp(16), dp(104)) // room for the floating nav
         }
         scroll.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
         pages.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
