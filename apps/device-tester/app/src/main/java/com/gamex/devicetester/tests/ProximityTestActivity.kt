@@ -52,7 +52,12 @@ class ProximityTestActivity : BaseTestActivity(), SensorEventListener {
     private lateinit var kv: KeyValueList
 
     private var events = 0
-    private var farRef = -1f
+    // Per-sensor learning (some phones expose several proximity channels with different scales)
+    private val farRefs = HashMap<Sensor, Float>()
+    private val distincts = HashMap<Sensor, HashSet<Float>>()
+    private lateinit var log: TextView
+    private val logLines = ArrayDeque<String>()
+    private val t0 = SystemClock.elapsedRealtime()
     private var lastNear: Boolean? = null
     private var nearSeen = false
     private var cycles = 0
@@ -70,6 +75,7 @@ class ProximityTestActivity : BaseTestActivity(), SensorEventListener {
             if (st == Display.STATE_OFF && wakeLock?.isHeld == true) {
                 screenOffSeen = true
                 via = "call-mode screen-off"
+                addLog("display OFF (call mode) → NEAR")
                 onNearFar(true)
             } else if (st == Display.STATE_ON && screenOffSeen) {
                 onNearFar(false)
@@ -96,8 +102,15 @@ class ProximityTestActivity : BaseTestActivity(), SensorEventListener {
 
     override fun onCreateTest(savedInstanceState: Bundle?) {
         sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        // Standard + wake-up proximity, every listed proximity sensor, and OEM custom ones
+        // (e.g. Xiaomi "proximity_tp", Samsung/Oppo vendor types) found by name.
         sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let { sensors += it }
         sm.getDefaultSensor(Sensor.TYPE_PROXIMITY, true)?.let { if (it !in sensors) sensors += it }
+        sm.getSensorList(Sensor.TYPE_PROXIMITY).forEach { if (it !in sensors) sensors += it }
+        sm.getSensorList(Sensor.TYPE_ALL).forEach { sn ->
+            val n = (sn.name + " " + sn.stringType).lowercase()
+            if (sn !in sensors && ("proximity" in n || "prox" in n) && "light" !in n) sensors += sn
+        }
 
         setInstruction("Cover the TOP of the phone (near the earpiece / front camera) with your palm for 1 second, then remove it. Call mode is on, so the screen may turn off while covered — that is correct.")
 
@@ -126,6 +139,14 @@ class ProximityTestActivity : BaseTestActivity(), SensorEventListener {
         infoCard.addView(kv)
         col.addView(infoCard, lpMatchWrap(bottom = dp(12)))
 
+        col.addView(label("Live sensor log", 13f, Palette.ACCENT, true), lpMatchWrap(bottom = dp(4)))
+        log = label("waiting for sensor events…", 11f, Palette.MUTED).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundedBg(Palette.CARD_ALT, dpf(12f))
+        }
+        col.addView(log, lpMatchWrap(bottom = dp(12)))
+
         col.addView(actionButton("📞 Test on a real call (opens dialer)", Palette.CARD_ALT) {
             safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:")))
         }, lpMatchWrap())
@@ -141,7 +162,9 @@ class ProximityTestActivity : BaseTestActivity(), SensorEventListener {
             kv.set("Vendor", s.vendor)
             kv.set("Max range", "${s.maximumRange} cm")
             kv.set("Resolution", "${s.resolution}")
-            kv.set("Type", sensors.joinToString(" + ") { if (it.isWakeUpSensor) "wake-up" else "standard" })
+            kv.set("Channels", sensors.joinToString("\n") {
+                "${it.name} (${if (it.type == Sensor.TYPE_PROXIMITY) "std" else "oem ${it.type}"}${if (it.isWakeUpSensor) ", wake-up" else ""})"
+            })
             val virtual = s.vendor.contains("elliptic", true) || s.name.contains("virtual", true) ||
                 s.name.contains("ultrasound", true) || s.name.contains("ultrasonic", true)
             if (virtual) kv.set("Technology", "Virtual / ultrasonic", Palette.SKIP)
@@ -168,7 +191,7 @@ class ProximityTestActivity : BaseTestActivity(), SensorEventListener {
 
         // Register for the whole test (not just while resumed): in call mode the display turns
         // off, and some phones pause the activity at that moment.
-        for (s in sensors) sm.registerListener(this, s, SensorManager.SENSOR_DELAY_FASTEST)
+        for (s in sensors) sm.registerListener(this, s, SensorManager.SENSOR_DELAY_UI)
         startedAt = SystemClock.elapsedRealtime()
         handler.post(watchdog)
         if (sensors.isNotEmpty()) setStatus("Cover the top of the phone…", Palette.TEXT)
@@ -179,20 +202,35 @@ class ProximityTestActivity : BaseTestActivity(), SensorEventListener {
         events++
         if (events == 1) checks.set("Live data stream", Checklist.OK, "✓ Streaming")
         val maxR = e.sensor.maximumRange.takeIf { it > 0f } ?: 5f
-        // Adaptive reference: the largest value seen is "far" (uncovered).
-        if (v > farRef) farRef = v
+        val distinct = distincts.getOrPut(e.sensor) { HashSet() }
+        if (distinct.size < 20) distinct += v
+        val farRef = maxOf(farRefs[e.sensor] ?: -1f, v)
+        farRefs[e.sensor] = farRef
+        // Binary sensors report 2–4 fixed values (e.g. 0/5, 3/5, 0/1, 0/8): anything below the far
+        // value is NEAR. Continuous (ultrasonic/ToF) sensors need a 40% drop to count as NEAR.
+        val binary = distinct.size <= 4
         val near = when {
             v <= 0f -> true
             farRef <= 0f -> true
+            binary -> v < farRef
             else -> v < farRef * 0.6f
         }
-        raw.text = String.format("Raw value: %.2f   •   far reference: %.2f   •   max: %.1f", v, farRef, maxR)
+        raw.text = String.format("Raw %.2f  •  far ref %.2f  •  max %.1f  •  %s", v, farRef, maxR, if (binary) "binary" else "analog")
         meter.progress = ((v / maxOf(farRef, 0.01f)) * 100).toInt().coerceIn(0, 100)
+        addLog(String.format("%5.1fs  %-14s %6.2f  %s", (SystemClock.elapsedRealtime() - t0) / 1000f,
+            e.sensor.name.take(14), v, if (near) "NEAR" else "far"))
         via = "sensor"
         onNearFar(near)
     }
 
+    private fun addLog(line: String) {
+        logLines.addFirst(line)
+        while (logLines.size > 8) logLines.removeLast()
+        log.text = logLines.joinToString("\n")
+    }
+
     private fun onNearFar(near: Boolean) {
+        if (lastNear == near) return
         big.text = if (near) "NEAR" else "FAR"
         big.setTextColor(if (near) Palette.SKIP else Palette.TEXT)
         holo?.hot = near
