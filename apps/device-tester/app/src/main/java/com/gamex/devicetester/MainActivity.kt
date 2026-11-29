@@ -30,6 +30,8 @@ import com.gamex.devicetester.ui.Palette
 import com.gamex.devicetester.ui.HoloBackground
 import com.gamex.devicetester.ui.PhoneArtView
 import com.gamex.devicetester.ui.PulseLogo
+import com.gamex.devicetester.ui.TiltParallax
+import com.gamex.devicetester.ui.press3D
 import com.gamex.devicetester.ui.ThemeManager
 import com.gamex.devicetester.ui.ThemedActivity
 import com.gamex.devicetester.ui.WRAP
@@ -60,6 +62,7 @@ class MainActivity : ThemedActivity() {
     private lateinit var pages: FrameLayout
     private val navItems = mutableListOf<Pair<TextView, TextView>>()
     private var tab = 0
+    private lateinit var tilt: TiltParallax
 
     private val singleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { showTab(tab) }
 
@@ -67,6 +70,7 @@ class MainActivity : ThemedActivity() {
         super.onCreate(savedInstanceState)
         items = TestRegistry.build(this)
         tab = savedInstanceState?.getInt("tab", 0) ?: 0
+        tilt = TiltParallax(this)
 
         val stack = FrameLayout(this)
         stack.addView(HoloBackground(this), FrameLayout.LayoutParams(MATCH, MATCH))
@@ -86,6 +90,12 @@ class MainActivity : ThemedActivity() {
     override fun onResume() {
         super.onResume()
         showTab(tab)
+        tilt.start()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        tilt.stop()
     }
 
     // ------------------------------------------------------------ navigation
@@ -129,6 +139,7 @@ class MainActivity : ThemedActivity() {
             ic.background = if (on) roundedBg(Palette.alpha(Palette.ACCENT, if (Palette.dark) 50 else 30), dpf(14f)) else null
         }
         pages.removeAllViews()
+        tilt.clear()
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -165,8 +176,16 @@ class MainActivity : ThemedActivity() {
         header.addView(circleButton("⚙️", 44) { showTab(3) })
         col.addView(header, lpMatchWrap(bottom = dp(18)))
 
-        col.addView(heroCard(), lpMatchWrap(bottom = dp(16)))
-        col.addView(startButton(), lpMatchWrap(bottom = dp(22)))
+        val hero = heroCard()
+        col.addView(hero, lpMatchWrap(bottom = dp(16)))
+        tilt.add(hero, 0.8f)
+        val start = startButton()
+        col.addView(start, lpMatchWrap(bottom = dp(10)))
+        tilt.add(start, 0.6f)
+        start.press3D()
+        val quick = quickScanButton()
+        col.addView(quick, lpMatchWrap(bottom = dp(22)))
+        quick.press3D()
 
         col.addView(sectionHeader("Quick Tests", "Tap to check") { showTab(1) }, lpMatchWrap(bottom = dp(12)))
         addGrid(col, QuickTiles.quick, 3, compact = false)
@@ -284,6 +303,27 @@ class MainActivity : ThemedActivity() {
         return frame
     }
 
+    private fun quickScanButton(): View {
+        val b = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            background = roundedBg(Palette.alpha(Palette.CARD, if (Palette.dark) 220 else 250), dpf(26f), Palette.alpha(Palette.CYAN, 160), dp(2))
+            elevation = if (Palette.dark) 0f else dpf(3f)
+            isClickable = true
+            setOnClickListener { startActivity(Intent(this@MainActivity, QuickScanActivity::class.java)) }
+        }
+        b.addView(iconBadge("⚡", Palette.CYAN, 42, 20f).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(14) })
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        t.addView(label("Auto Quick Scan", 17f, Palette.TEXT, true))
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val last = prefs.getInt("quick_score", -1)
+        t.addView(label(if (last >= 0) "20 sec • no touch • last score $last/100" else "20 seconds • fully automatic • no touch", 12f, Palette.MUTED))
+        b.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f))
+        b.addView(label("›", 28f, Palette.CYAN, true))
+        return b
+    }
+
     private fun startButton(): View {
         val b = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -383,6 +423,8 @@ class MainActivity : ThemedActivity() {
             c.addView(bottom, lpMatchWrap(top = dp(10)))
         }
         frame.addView(c, FrameLayout.LayoutParams(MATCH, WRAP))
+        frame.press3D()
+        tilt.add(frame, if (compact) 0.5f else 0.7f)
         if (status != TestStatus.UNTESTED) {
             val dot = label(if (status == TestStatus.PASS) "✓" else if (status == TestStatus.FAIL) "✕" else "–", 10f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER

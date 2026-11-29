@@ -17,6 +17,7 @@ import android.view.View
 import android.view.animation.OvershootInterpolator
 import com.gamex.devicetester.ui.HoloBackground
 import com.gamex.devicetester.ui.HoloView
+import com.gamex.devicetester.ui.Cube3DView
 import com.gamex.devicetester.ui.PulseLogo
 import com.gamex.devicetester.ui.ScanBar
 import com.gamex.devicetester.ui.brandTitle
@@ -71,6 +72,7 @@ abstract class BaseTestActivity : ThemedActivity() {
     private var subtitleView: TextView? = null
     private var scanBar: ScanBar? = null
     protected var holo: HoloView? = null
+    protected var cube: Cube3DView? = null
     protected var passButton: MaterialButton? = null
     protected var failButton: MaterialButton? = null
     protected var skipButton: MaterialButton? = null
@@ -220,10 +222,16 @@ abstract class BaseTestActivity : ThemedActivity() {
                 background = roundedBg(Palette.alpha(Palette.CARD, if (Palette.dark) 150 else 230), dpf(20f), Palette.alpha(Palette.CYAN, 110), dp(1))
                 setPadding(dp(10), dp(10), dp(10), dp(10))
             }
-            val hv = HoloView(this, mode)
-            box.addView(hv, FrameLayout.LayoutParams(MATCH, MATCH))
-            col.addView(box, LinearLayout.LayoutParams(MATCH, dp(176)).apply { bottomMargin = dp(10) })
-            holo = hv
+            if (mode == HoloView.CUBE) {
+                val cv = Cube3DView(this)
+                box.addView(cv, FrameLayout.LayoutParams(MATCH, MATCH))
+                cube = cv
+            } else {
+                val hv = HoloView(this, mode)
+                box.addView(hv, FrameLayout.LayoutParams(MATCH, MATCH))
+                holo = hv
+            }
+            col.addView(box, LinearLayout.LayoutParams(MATCH, dp(190)).apply { bottomMargin = dp(10) })
         }
         val sv = ScrollView(this).apply { isFillViewport = true }
         sv.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
@@ -302,9 +310,11 @@ abstract class BaseTestActivity : ThemedActivity() {
         host.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
 
         overlay.animate().alpha(1f).setDuration(180).start()
+        badge.cameraDistance = dpf(8000f)
+        badge.rotationY = -200f
         badge.scaleX = 0.2f
         badge.scaleY = 0.2f
-        badge.animate().scaleX(1f).scaleY(1f).setDuration(480).setInterpolator(OvershootInterpolator(2.4f)).start()
+        badge.animate().rotationY(0f).scaleX(1f).scaleY(1f).setDuration(480).setInterpolator(OvershootInterpolator(2.4f)).start()
         halo.scaleX = 0.5f
         halo.scaleY = 0.5f
         halo.alpha = 1f

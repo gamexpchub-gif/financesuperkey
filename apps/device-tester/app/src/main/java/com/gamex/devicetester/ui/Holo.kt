@@ -38,6 +38,7 @@ class HoloView(ctx: Context, private val mode: Int) : View(ctx) {
         const val ORBIT = 6
         const val BATTERY = 8
         const val PULSE = 9
+        const val CUBE = 10
 
         fun modeFor(testId: String): Int = when {
             testId.startsWith("speaker_") || testId == "headset" -> EQUALIZER
@@ -47,7 +48,8 @@ class HoloView(ctx: Context, private val mode: Int) : View(ctx) {
             testId in setOf("sim", "imei", "wifi", "bluetooth", "gps", "nfc") -> RADAR
             testId == "battery" -> BATTERY
             testId in setOf("all_sensors", "proximity") -> ORBIT
-            testId in setOf("light", "accel", "gyro", "compass", "barometer", "steps") -> WAVE
+            testId in setOf("accel", "gyro", "compass") -> CUBE
+            testId in setOf("light", "barometer", "steps") -> WAVE
             testId in setOf("vibration", "buttons", "flash", "storage", "security") -> PULSE
             else -> NONE
         }
@@ -575,5 +577,106 @@ class Checklist(ctx: Context) : LinearLayout(ctx) {
                 st.text = text ?: "Pending"
             }
         }
+    }
+}
+
+/** Glowing 3D cube with perspective that follows the phone's real orientation. */
+class Cube3DView(ctx: Context) : View(ctx) {
+    var pitch = 0f
+    var roll = 0f
+    var yaw = 0f
+    private var sp = 0f
+    private var sr = 0f
+    private var sy = 0f
+    private var fed = false
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val g = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val v = arrayOf(
+        floatArrayOf(-1f, -1f, -1f), floatArrayOf(1f, -1f, -1f), floatArrayOf(1f, 1f, -1f), floatArrayOf(-1f, 1f, -1f),
+        floatArrayOf(-1f, -1f, 1f), floatArrayOf(1f, -1f, 1f), floatArrayOf(1f, 1f, 1f), floatArrayOf(-1f, 1f, 1f),
+    )
+    private val faces = arrayOf(
+        intArrayOf(0, 1, 2, 3), intArrayOf(4, 5, 6, 7), intArrayOf(0, 1, 5, 4),
+        intArrayOf(2, 3, 7, 6), intArrayOf(1, 2, 6, 5), intArrayOf(0, 3, 7, 4),
+    )
+
+    fun setOrientation(pitchRad: Float, rollRad: Float, yawRad: Float) {
+        pitch = pitchRad
+        roll = rollRad
+        yaw = yawRad
+        fed = true
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val t = now()
+        val tp = if (fed) pitch else 0.5f + 0.3f * sin(t * 0.7f)
+        val tr = if (fed) roll else t * 0.6f
+        val ty = if (fed) yaw else 0.3f * sin(t * 0.4f)
+        sp += (tp - sp) * 0.15f
+        sr += (tr - sr) * 0.15f
+        sy += (ty - sy) * 0.15f
+        val cx = width / 2f
+        val cy = height / 2f
+        val scale = min(width, height) * 0.26f
+        val cp = cos(sp); val sP = sin(sp)
+        val cr = cos(sr); val sR = sin(sr)
+        val cyw = cos(sy); val sYw = sin(sy)
+        val px = FloatArray(8)
+        val py = FloatArray(8)
+        val pz = FloatArray(8)
+        for (i in 0 until 8) {
+            var x = v[i][0]
+            var y = v[i][1]
+            var z = v[i][2]
+            // pitch (X axis)
+            val y1 = y * cp - z * sP
+            val z1 = y * sP + z * cp
+            y = y1; z = z1
+            // roll (Y axis)
+            val x2 = x * cr + z * sR
+            val z2 = -x * sR + z * cr
+            x = x2; z = z2
+            // yaw (Z axis)
+            val x3 = x * cyw - y * sYw
+            val y3 = x * sYw + y * cyw
+            x = x3; y = y3
+            val f = 4f / (z + 5f)
+            px[i] = cx + x * scale * f * 1.6f
+            py[i] = cy + y * scale * f * 1.6f
+            pz[i] = z
+        }
+        // floor shadow glow
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(cx, cy + scale * 1.9f, scale * 1.6f, Palette.alpha(Palette.CYAN, 70), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        canvas.drawOval(RectF(cx - scale * 1.6f, cy + scale * 1.6f, cx + scale * 1.6f, cy + scale * 2.2f), p)
+        p.shader = null
+        val order = faces.indices.sortedByDescending { fi -> faces[fi].sumOf { pz[it].toDouble() } }
+        val colors = intArrayOf(Palette.CYAN, Palette.PURPLE, Palette.ACCENT, Palette.ACCENT, Palette.CYAN, Palette.PURPLE)
+        for (fi in order) {
+            val f = faces[fi]
+            path.reset()
+            path.moveTo(px[f[0]], py[f[0]])
+            for (k in 1..3) path.lineTo(px[f[k]], py[f[k]])
+            path.close()
+            p.style = Paint.Style.FILL
+            p.color = Palette.alpha(colors[fi], if (Palette.dark) 55 else 45)
+            canvas.drawPath(path, p)
+            g.style = Paint.Style.STROKE
+            g.strokeJoin = Paint.Join.ROUND
+            g.strokeWidth = context.dpf(7f)
+            g.color = Palette.alpha(colors[fi], 45)
+            canvas.drawPath(path, g)
+            g.strokeWidth = context.dpf(2f)
+            g.color = colors[fi]
+            canvas.drawPath(path, g)
+        }
+        p.style = Paint.Style.FILL
+        for (i in 0 until 8) {
+            p.color = Palette.alpha(Color.WHITE, 220)
+            canvas.drawCircle(px[i], py[i], context.dpf(3f), p)
+        }
+        postInvalidateOnAnimation()
     }
 }

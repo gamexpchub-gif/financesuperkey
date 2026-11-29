@@ -288,8 +288,48 @@ class SensorTestActivity : BaseTestActivity(), SensorEventListener {
         evaluate(e)
     }
 
+    private var gyroX = 0f
+    private var gyroY = 0f
+    private var gyroZ = 0f
+    private var lastGyroTs = 0L
+
+    private fun feedCube(e: SensorEvent) {
+        val c = cube ?: return
+        when (type) {
+            Sensor.TYPE_ACCELEROMETER -> {
+                val x = e.values[0]
+                val y = e.values[1]
+                val z = e.values[2]
+                val pitch = kotlin.math.atan2(y, z)
+                val roll = kotlin.math.atan2(-x, kotlin.math.sqrt(y * y + z * z))
+                c.setOrientation(pitch, roll, 0f)
+            }
+            Sensor.TYPE_GYROSCOPE -> {
+                if (lastGyroTs != 0L) {
+                    val dt = (e.timestamp - lastGyroTs) / 1e9f
+                    gyroX += e.values[0] * dt
+                    gyroY += e.values[1] * dt
+                    gyroZ += e.values[2] * dt
+                }
+                lastGyroTs = e.timestamp
+                c.setOrientation(gyroX, gyroY, gyroZ)
+            }
+            Sensor.TYPE_MAGNETIC_FIELD -> {
+                if (haveGravity) {
+                    val r = FloatArray(9)
+                    if (SensorManager.getRotationMatrix(r, null, gravity, geomagnetic)) {
+                        val o = FloatArray(3)
+                        SensorManager.getOrientation(r, o)
+                        c.setOrientation(o[1], o[2], -o[0])
+                    }
+                }
+            }
+        }
+    }
+
     private fun updateUi(e: SensorEvent) {
         val s = sensor ?: return
+        feedCube(e)
         checks.set("Live data stream", Checklist.OK, "✓ $events events")
         val norm = maxOf(abs(maxs[0]), abs(mins[0]), 1e-3f)
         holo?.push(e.values[0] / norm)

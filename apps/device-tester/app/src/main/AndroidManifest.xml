@@ -65,6 +65,7 @@
         </activity>
 
         <activity android:name=".FullTestActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".QuickScanActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ReportActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".DeviceInfoActivity" android:exported="false" android:screenOrientation="portrait" />
 

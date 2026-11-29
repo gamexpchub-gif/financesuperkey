@@ -163,6 +163,25 @@ class ProgressRing(ctx: Context) : View(ctx) {
 
 /** Generic smartphone illustration (drawn, no brand artwork). */
 class PhoneArtView(ctx: Context) : View(ctx) {
+    private var spin: android.animation.ObjectAnimator? = null
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        cameraDistance = context.dpf(6000f)
+        spin = android.animation.ObjectAnimator.ofFloat(this, "rotationY", -28f, 28f).apply {
+            duration = 3200
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        spin?.cancel()
+        super.onDetachedFromWindow()
+    }
+
     private val body = Paint(Paint.ANTI_ALIAS_FLAG)
     private val screen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lens = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -188,4 +207,59 @@ class PhoneArtView(ctx: Context) : View(ctx) {
         ring.strokeWidth = context.dpf(1f)
         canvas.drawRoundRect(RectF(l + 1, 1f, l + bw - 1, h - 1), r, r, ring)
     }
+}
+
+/** Gives a view a springy 3D "press" (sinks and tilts toward the finger). */
+@android.annotation.SuppressLint("ClickableViewAccessibility")
+fun View.press3D() {
+    cameraDistance = context.dpf(7000f)
+    setOnTouchListener { v, e ->
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                val rx = ((e.y / v.height.coerceAtLeast(1)) - 0.5f) * -14f
+                val ry = ((e.x / v.width.coerceAtLeast(1)) - 0.5f) * 14f
+                v.animate().scaleX(0.95f).scaleY(0.95f).rotationX(rx).rotationY(ry).setDuration(120).start()
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                v.animate().scaleX(1f).scaleY(1f).rotationX(0f).rotationY(0f)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(3f)).setDuration(320).start()
+        }
+        false
+    }
+}
+
+/** Tilts registered views in 3D following the phone's real tilt (parallax). */
+class TiltParallax(ctx: Context) : android.hardware.SensorEventListener {
+    private val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
+    private val views = ArrayList<Pair<View, Float>>()
+    private var tx = 0f
+    private var ty = 0f
+
+    fun add(v: View, strength: Float = 1f) {
+        v.cameraDistance = v.context.dpf(9000f)
+        views += v to strength
+    }
+
+    fun clear() = views.clear()
+
+    fun start() {
+        sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)?.let {
+            sm.registerListener(this, it, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+        }
+    }
+
+    fun stop() = sm.unregisterListener(this)
+
+    override fun onSensorChanged(e: android.hardware.SensorEvent) {
+        tx += ((e.values[0] / 9.81f).coerceIn(-1f, 1f) - tx) * 0.12f
+        ty += (((e.values[1] - 6.5f) / 9.81f).coerceIn(-1f, 1f) - ty) * 0.12f
+        for ((v, s) in views) {
+            if (v.isPressed) continue
+            v.rotationY = -tx * 7f * s
+            v.rotationX = ty * 5f * s
+            v.translationX = -tx * 4f * s * v.resources.displayMetrics.density
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
 }
