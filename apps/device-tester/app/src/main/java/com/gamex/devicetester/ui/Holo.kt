@@ -47,7 +47,8 @@ class HoloView(ctx: Context, private val mode: Int) : View(ctx) {
             testId == "face" -> FACE
             testId in setOf("sim", "imei", "wifi", "bluetooth", "gps", "nfc") -> RADAR
             testId == "battery" -> BATTERY
-            testId in setOf("all_sensors", "proximity") -> ORBIT
+            testId == "all_sensors" -> ORBIT
+            testId == "proximity" -> PULSE
             testId in setOf("accel", "gyro", "compass") -> CUBE
             testId in setOf("light", "barometer", "steps") -> WAVE
             testId in setOf("vibration", "buttons", "flash", "storage", "security") -> PULSE
@@ -57,6 +58,9 @@ class HoloView(ctx: Context, private val mode: Int) : View(ctx) {
 
     /** 0..1 activity level (louder sound, stronger signal…). */
     var level = 0.2f
+
+    /** Highlight state (e.g. proximity NEAR): rings turn amber and pulse faster. */
+    var hot = false
     var battery = -1
     private var success = false
     private var failed = false
@@ -94,6 +98,7 @@ class HoloView(ctx: Context, private val mode: Int) : View(ctx) {
     private val c1 get() = when {
         success -> Palette.PASS
         failed -> Palette.FAIL
+        hot -> Palette.SKIP
         else -> Palette.CYAN
     }
     private val c2 get() = when {
@@ -381,7 +386,7 @@ class HoloView(ctx: Context, private val mode: Int) : View(ctx) {
         val cy = height / 2f
         val s = min(width, height).toFloat()
         for (k in 0 until 4) {
-            val ph = (t * 0.7f + k / 4f) % 1f
+            val ph = (t * (if (hot) 1.8f else 0.7f) + k / 4f) % 1f
             val r = s * 0.1f + ph * s * 0.38f
             glowStroke(Palette.alpha(c1, ((1f - ph) * 220).toInt()), context.dpf(2f)) { paint -> c.drawCircle(cx, cy, r, paint) }
         }
