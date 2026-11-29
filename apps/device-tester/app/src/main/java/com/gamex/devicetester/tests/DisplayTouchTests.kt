@@ -13,6 +13,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.gamex.devicetester.core.BaseTestActivity
+import com.gamex.devicetester.core.PerfTier
 import com.gamex.devicetester.core.TestStatus
 import com.gamex.devicetester.ui.MATCH
 import com.gamex.devicetester.ui.Palette
@@ -86,25 +87,25 @@ class DisplayTestActivity : BaseTestActivity() {
     }
 }
 
-/** Every cell of a grid must be touched — detects dead touch zones (incl. edges). */
+/**
+ * Every bubble must be popped — detects dead touch zones (incl. edges). The number of bubbles
+ * scales with the phone's performance tier: faster phones get more, smaller bubbles.
+ */
 class TouchTestActivity : BaseTestActivity() {
     override val fullscreen: Boolean get() = true
 
-    private lateinit var progress: TextView
+    private var note = ""
+
+    override fun currentNote(): String = note
 
     override fun onCreateTest(savedInstanceState: Bundle?) {
-        val grid = TouchGridView(this, onProgress = { doneCells, total ->
-            progress.text = "Draw over every square\n$doneCells / $total"
+        val tier = PerfTier.detect(this)
+        val view = BubbleTouchView(this, tier.cols, tier.name, onProgress = { done, total ->
+            note = "${tier.name} tier: $done/$total bubbles popped (${tier.detail})"
         }, onComplete = {
-            progress.text = "✓ All touch zones OK"
-            progress.setTextColor(Palette.PASS)
-            autoPass("All touch cells responded")
+            autoPass(note)
         })
-        content.addView(grid, FrameLayout.LayoutParams(MATCH, MATCH))
-        progress = label("Draw over every square\n(back = fail / skip)", 16f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-        }
-        content.addView(progress, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        content.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 }
 

@@ -55,7 +55,7 @@ object TestRegistry {
 
         // Display & touch
         add("display", "Display colors / dead pixels", CAT_DISPLAY, "🖥️", DisplayTestActivity::class.java)
-        add("touch", "Touch screen (full grid)", CAT_DISPLAY, "👆", TouchTestActivity::class.java)
+        add("touch", "Touch screen (3D bubble pop)", CAT_DISPLAY, "👆", TouchTestActivity::class.java)
         add("multitouch", "Multi-touch", CAT_DISPLAY, "🖐️", MultiTouchTestActivity::class.java)
 
         // Audio
