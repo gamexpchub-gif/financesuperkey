@@ -1,0 +1,5 @@
+# ট্রেন করা মডেল অনেক বড় — git-এ রাখা হবে না
+checkpoints/
+# prepare_data.py দিয়ে কপি করা ডেটা
+data/stdlib/
+__pycache__/
