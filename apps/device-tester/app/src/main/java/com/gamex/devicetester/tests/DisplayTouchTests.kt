@@ -100,12 +100,27 @@ class TouchTestActivity : BaseTestActivity() {
 
     override fun onCreateTest(savedInstanceState: Bundle?) {
         val tier = PerfTier.detect(this)
-        val view = BubbleTouchView(this, tier.cols, tier.name, onProgress = { done, total ->
+        val hz = useHighestRefreshRate()
+        val view = BubbleTouchView(this, tier.cols, tier.name, hz, onProgress = { done, total ->
             note = "${tier.name} tier: $done/$total bubbles popped (${tier.detail})"
         }, onComplete = {
             autoPass(note)
         })
         content.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    /** Switches the display to its highest refresh rate (e.g. 120 Hz) at the current resolution. */
+    private fun useHighestRefreshRate(): Int {
+        @Suppress("DEPRECATION")
+        val d = windowManager.defaultDisplay
+        val cur = d.mode
+        val best = d.supportedModes
+            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: cur
+        val attrs = window.attributes
+        attrs.preferredDisplayModeId = best.modeId
+        window.attributes = attrs
+        return best.refreshRate.toInt()
     }
 }
 
