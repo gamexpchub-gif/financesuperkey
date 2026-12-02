@@ -10,6 +10,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}
     defaults:
       run:
         working-directory: apps/device-tester
@@ -37,3 +40,17 @@ jobs:
         with:
           name: GX-Device-Tester-APK
           path: apps/device-tester/out/*.apk
+
+      # Publishes the APK to https://admin.deencircle.online/test/apk
+      # (runs only after the one-time VPS setup: deploy/setup-apk-hosting.sh + the 2 secrets).
+      - name: Deploy APK to VPS
+        if: ${{ env.VPS_SSH_KEY != '' && env.VPS_HOST != '' }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          scp -i ~/.ssh/deploy_key out/GX-Device-Tester.apk "apkdeploy@$VPS_HOST:/var/www/gx-tester/.upload.apk"
+          ssh -i ~/.ssh/deploy_key "apkdeploy@$VPS_HOST" \
+            'chmod 644 /var/www/gx-tester/.upload.apk && mv -f /var/www/gx-tester/.upload.apk /var/www/gx-tester/GX-Device-Tester.apk'
+          echo "Live: https://admin.deencircle.online/test/apk"
