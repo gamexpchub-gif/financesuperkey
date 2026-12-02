@@ -23,7 +23,7 @@ if [ ! -f /root/gx_deploy_key ]; then
   ssh-keygen -t ed25519 -N "" -C "github-actions-gx-tester" -f /root/gx_deploy_key >/dev/null
 fi
 grep -qf /root/gx_deploy_key.pub /home/apkdeploy/.ssh/authorized_keys 2>/dev/null || \
-  cat /root/gx_deploy_key.pub >> /home/apkdeploy/.ssh/authorized_keys
+  printf 'restrict %s\n' "$(cat /root/gx_deploy_key.pub)" >> /home/apkdeploy/.ssh/authorized_keys
 chown apkdeploy:apkdeploy /home/apkdeploy/.ssh/authorized_keys
 chmod 600 /home/apkdeploy/.ssh/authorized_keys
 
@@ -36,14 +36,15 @@ else
 fi
 
 # Include the snippet in the server block(s) for the domain (only once)
-SITE=$(grep -rl "server_name[^;]*$DOMAIN" /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null | head -n1 || true)
+SITE=$(grep -rl "server_name[^;]*$DOMAIN" /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null | grep -v '\.bak\.' | head -n1 || true)
 if [ -z "$SITE" ]; then
   echo "!! Could not find an nginx server block for $DOMAIN."
   echo "   Add this line inside it manually:  include $SNIPPET;"
 else
   SITE=$(readlink -f "$SITE")
   if ! grep -q "$SNIPPET" "$SITE"; then
-    cp "$SITE" "$SITE.bak.$(date +%s)"
+    mkdir -p /root/nginx-backups
+    cp "$SITE" "/root/nginx-backups/$(basename "$SITE").$(date +%s)"   # never inside nginx folders
     # insert after every 'server_name ... DOMAIN ...;' line (covers the :80 and :443 blocks)
     sed -i "/server_name[^;]*$DOMAIN[^;]*;/a\\    include $SNIPPET;" "$SITE"
   fi
